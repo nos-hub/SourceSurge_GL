@@ -10,6 +10,8 @@ target_include_directories(hl PRIVATE
 	../pm_shared
 	../public)
 
+
+set_target_properties(hl PROPERTIES PREFIX "" OUTPUT_NAME "hl")
 target_compile_definitions(hl PRIVATE
 	VALVE_DLL)
 

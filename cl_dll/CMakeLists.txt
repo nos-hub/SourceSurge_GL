@@ -62,13 +62,21 @@ if (SOURCESURGE_DISCORD_RPC)
 			set(SOURCESURGE_DISCORD_RPC_AVAILABLE ON)
 		endif()
 	endif()
+	if (SOURCESURGE_DISCORD_RPC_AVAILABLE)
+		message(STATUS "SourceSurge: Discord RPC enabled (${SOURCESURGE_DISCORD_RPC_LIB})")
+	else()
+		message(STATUS "SourceSurge: Discord RPC requested but library not found; building without Discord RPC (no-op stubs).")
+	endif()
+else()
+	message(STATUS "SourceSurge: Discord RPC disabled by option.")
 endif()
 
 # End special case stuff for dynamic libraries included with the game
 
 add_library(client SHARED)
 
-set_target_properties(client PROPERTIES INSTALL_RPATH "$ORIGIN")
+set_target_properties(client PROPERTIES
+	PREFIX "" INSTALL_RPATH "$ORIGIN")
 
 set_common_properties(client)
 
