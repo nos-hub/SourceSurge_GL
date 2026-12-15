@@ -29,7 +29,7 @@
 #include "scriplib.h"
 #include "mathlib.h"
 #define Vector vec3_t
-#include "..\..\engine\studio.h"
+#include "../../engine/studio.h"
 #include "studiomdl.h"
 
 

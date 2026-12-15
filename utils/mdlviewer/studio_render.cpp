@@ -13,8 +13,8 @@
 
 #include <windows.h>
 
-#include <gl\gl.h>
-#include <gl\glu.h>
+#include <gl/gl.h>
+#include <gl/glu.h>
 
 #pragma warning(disable : 4244) // double to float
 
@@ -25,7 +25,7 @@
 #undef DotProduct
 #include "../../dlls/vector.h"
 #include "../../public/steam/steamtypes.h" // defines int32, required by studio.h
-#include "..\..\engine\studio.h"
+#include "../../engine/studio.h"
 #include "mdlviewer.h"
 
 
