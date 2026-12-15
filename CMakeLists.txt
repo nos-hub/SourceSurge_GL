@@ -73,11 +73,8 @@ function(set_common_properties TARGET_NAME)
 
 	# TODO: review Linux compiler flags
 	target_compile_options(${TARGET_NAME} PRIVATE
-		# force 387 for FP math so the precision between win32 and linux and osx match
-		# Note: the pentium-m arch setting is not used for AMD systems in the original makefile
-		# Since the arch settings used are i686 this means including the setting ensures original settings are used,
-		# but it could cause problems for AMD targets
-		$<$<CXX_COMPILER_ID:Clang,AppleClang,GNU>:-fpermissive -fno-strict-aliasing -Wno-invalid-offsetof -march=pentium-m -mfpmath=387>
+		# Common GCC/Clang flags
+		$<$<CXX_COMPILER_ID:Clang,AppleClang,GNU>:-fpermissive -fno-strict-aliasing -Wno-invalid-offsetof>
 
 		# flifetime-dse=1 is needed to disable a compiler optimization that optimizes out std::memset calls in CBaseEntity::operator new
 		# See https://gcc.gnu.org/onlinedocs/gcc/Optimize-Options.html#index-flifetime-dse for more information about this flag
@@ -92,6 +89,12 @@ function(set_common_properties TARGET_NAME)
 		# These are all from the original Makefile
 		# They have not been tested with CMake since there is no Mac system available to test on, so this might not work
 		$<$<PLATFORM_ID:Darwin>:-Qunused-arguments -mmacosx-version-min=10.5 -fasm-blocks -arch i386 -march=prescott -momit-leaf-frame-pointer -mtune=core2>)
+
+	# x86 (32-bit) specific flags. Do not apply on x86_64.
+	if (CMAKE_SYSTEM_PROCESSOR MATCHES "^(i.86|i386|i686|x86)$")
+		target_compile_options(${TARGET_NAME} PRIVATE
+			$<$<CXX_COMPILER_ID:Clang,AppleClang,GNU>:-march=pentium-m -mfpmath=387>)
+	endif()
 
 	# Disable certain compiler warnings.
 	if (MSVC)

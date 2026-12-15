@@ -28,8 +28,6 @@
 
 #include "pm_shared.h"
 #include "hl_discord_rpc.h"
-#include "hl_discord_rpc.h"
-#include "hl_discord_rpc.h"
 
 #include <string.h>
 #include "vgui_int.h"
@@ -191,7 +189,9 @@ the hud variables.
 
 void DLLEXPORT HUD_Init()
 {
-DiscordRPC_Init();
+#ifdef SOURCESURGE_DISCORD_RPC
+	DiscordRPC_Init();
+#endif
 	//	RecClHudInit();
 	InitInput();
 	gHUD.Init();
@@ -265,7 +265,9 @@ Called by engine every frame that client .dll is loaded
 
 void DLLEXPORT HUD_Frame(double time)
 {
-DiscordRPC_RunCallbacks();
+#ifdef SOURCESURGE_DISCORD_RPC
+	DiscordRPC_RunCallbacks();
+#endif
 	//	RecClHudFrame(time);
 
 	GetClientVoiceMgr()->Frame(time);

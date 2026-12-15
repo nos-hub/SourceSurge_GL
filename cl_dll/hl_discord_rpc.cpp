@@ -1,8 +1,9 @@
-#ifndef FCVAR_ARCHIVE
-#define FCVAR_ARCHIVE (1 << 0) // saved to config.cfg (same bit as FCVAR_ARCHIVE in the engine)
-#endif
-
+#include "hud.h"
+#include "cl_util.h"
 #include "hl_discord_rpc.h"
+
+#ifdef SOURCESURGE_DISCORD_RPC
+
 #include "discord/discord_rpc.h"
 #include "hud.h" // or cl_util.h, whichever gives you gEngfuncs in your cl_dll
 #include "net_api.h" // net_status_t / gEngfuncs.pNetAPI (add "netadr.h" too if your tree needs it)
@@ -312,3 +313,12 @@ void DiscordRPC_Shutdown()
 	g_bDiscordInitialized = false;
 	g_bPresenceShown = false;
 }
+
+#else
+
+// Discord RPC disabled for this build (no library / not enabled).
+void DiscordRPC_Init() {}
+void DiscordRPC_RunCallbacks() {}
+void DiscordRPC_Shutdown() {}
+
+#endif

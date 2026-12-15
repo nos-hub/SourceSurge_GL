@@ -18,12 +18,50 @@ if (WIN32)
 	set_target_properties(vgui PROPERTIES IMPORTED_IMPLIB "${CMAKE_CURRENT_SOURCE_DIR}/../utils/vgui/lib/win32_vc16/vgui.lib")
 	set_target_properties(SDL2 PROPERTIES IMPORTED_IMPLIB "${CMAKE_CURRENT_SOURCE_DIR}/../lib/public/SDL2.lib")
 else()
-	# Copy libraries provided by the game to the build directory so we can point the compiler and linker to the files.
-	configure_file(../linux/release/vgui${CMAKE_SHARED_LIBRARY_SUFFIX} ${CMAKE_CURRENT_BINARY_DIR}/vgui${CMAKE_SHARED_LIBRARY_SUFFIX} COPYONLY)
-	configure_file(../linux/libSDL2-2.0${CMAKE_SHARED_LIBRARY_SUFFIX}.0 ${CMAKE_CURRENT_BINARY_DIR}/libSDL2-2.0${CMAKE_SHARED_LIBRARY_SUFFIX}.0 COPYONLY)
+	# Linux: the bundled linux/*.so files in this repo are 32-bit.
+	# For x86_64 builds, provide 64-bit libraries (or system SDL2) and point these cache vars at them.
+	set(SOURCESURGE_LINUX_VGUI_SO "${CMAKE_CURRENT_SOURCE_DIR}/../linux/release/vgui${CMAKE_SHARED_LIBRARY_SUFFIX}" CACHE FILEPATH "Path to Linux vgui shared library (match target arch)")
+	set(SOURCESURGE_LINUX_SDL2_SO "${CMAKE_CURRENT_SOURCE_DIR}/../linux/libSDL2-2.0${CMAKE_SHARED_LIBRARY_SUFFIX}.0" CACHE FILEPATH "Path to Linux SDL2 shared library (match target arch)")
 
+	# Prefer system SDL2 for x86_64 when the bundled 32-bit lib is not appropriate.
+	if (CMAKE_SIZEOF_VOID_P EQUAL 8)
+		find_package(SDL2 QUIET)
+		if (NOT SDL2_FOUND)
+			find_library(SOURCESURGE_SDL2_SYSTEM NAMES SDL2-2.0 SDL2)
+		endif()
+	endif()
+
+	if (CMAKE_SIZEOF_VOID_P EQUAL 8 AND SOURCESURGE_SDL2_SYSTEM)
+		set_target_properties(SDL2 PROPERTIES IMPORTED_LOCATION "${SOURCESURGE_SDL2_SYSTEM}")
+	else()
+		configure_file(${SOURCESURGE_LINUX_SDL2_SO} ${CMAKE_CURRENT_BINARY_DIR}/libSDL2-2.0${CMAKE_SHARED_LIBRARY_SUFFIX}.0 COPYONLY)
+		set_target_properties(SDL2 PROPERTIES IMPORTED_LOCATION "${CMAKE_CURRENT_BINARY_DIR}/libSDL2-2.0${CMAKE_SHARED_LIBRARY_SUFFIX}.0")
+	endif()
+
+	# vgui: copy the selected .so next to the build so the linker resolves it like the original makefiles.
+	if (NOT EXISTS "${SOURCESURGE_LINUX_VGUI_SO}")
+		message(FATAL_ERROR "Linux vgui.so not found at ${SOURCESURGE_LINUX_VGUI_SO}. Set SOURCESURGE_LINUX_VGUI_SO to a vgui.so matching the target architecture (the bundled linux/release/vgui.so is 32-bit).")
+	endif()
+	configure_file(${SOURCESURGE_LINUX_VGUI_SO} ${CMAKE_CURRENT_BINARY_DIR}/vgui${CMAKE_SHARED_LIBRARY_SUFFIX} COPYONLY)
 	set_target_properties(vgui PROPERTIES IMPORTED_LOCATION "${CMAKE_CURRENT_BINARY_DIR}/vgui${CMAKE_SHARED_LIBRARY_SUFFIX}")
-	set_target_properties(SDL2 PROPERTIES IMPORTED_LOCATION "${CMAKE_CURRENT_BINARY_DIR}/libSDL2-2.0${CMAKE_SHARED_LIBRARY_SUFFIX}.0")
+endif()
+
+# Optional Discord Rich Presence (enabled by default; requires discord-rpc library for target platform)
+option(SOURCESURGE_DISCORD_RPC "Enable Discord Rich Presence integration" ON)
+set(SOURCESURGE_DISCORD_RPC_AVAILABLE OFF)
+if (SOURCESURGE_DISCORD_RPC)
+	if (WIN32)
+		set(SOURCESURGE_DISCORD_RPC_LIB "${CMAKE_CURRENT_SOURCE_DIR}/../lib/public/discord-rpc.lib")
+		if (EXISTS "${SOURCESURGE_DISCORD_RPC_LIB}")
+			set(SOURCESURGE_DISCORD_RPC_AVAILABLE ON)
+		endif()
+	else()
+		find_library(SOURCESURGE_DISCORD_RPC_LIB NAMES discord-rpc libdiscord-rpc
+			HINTS "${CMAKE_CURRENT_SOURCE_DIR}/../lib/public/linux64" "${CMAKE_CURRENT_SOURCE_DIR}/../lib/public")
+		if (SOURCESURGE_DISCORD_RPC_LIB)
+			set(SOURCESURGE_DISCORD_RPC_AVAILABLE ON)
+		endif()
+	endif()
 endif()
 
 # End special case stuff for dynamic libraries included with the game
@@ -48,13 +86,15 @@ target_include_directories(client PRIVATE
 
 target_compile_definitions(client PRIVATE
 	CLIENT_DLL
-	HL_DLL)
+	HL_DLL
+	$<$<BOOL:${SOURCESURGE_DISCORD_RPC_AVAILABLE}>:SOURCESURGE_DISCORD_RPC=1>)
 
 target_link_libraries(client PRIVATE
 	vgui
 	$<$<PLATFORM_ID:Windows>:delayimp>
 	$<$<PLATFORM_ID:Windows>:wsock32>
-	SDL2)
+	SDL2
+	$<$<BOOL:${SOURCESURGE_DISCORD_RPC_AVAILABLE}>:${SOURCESURGE_DISCORD_RPC_LIB}>)
 
 if (UNIX)
 	# Tell the linker to search for vgui.so and SDL2-2.0.so.0 in here
@@ -114,6 +154,20 @@ target_sources(client PRIVATE
 	vgui_teammenu.cpp
 	view.cpp
 	voice_status.cpp
+
+	# SourceSurge mod sources (kept in sync with projects/vs2019/hl_cdll.vcxproj)
+	bodycam.cpp
+	hl_discord_rpc.cpp
+	hud_duel1v1.cpp
+	hud_edgebug.cpp
+	hud_grapplecharge.cpp
+	hud_hitfeedback.cpp
+	hud_jumpstats.cpp
+	hud_meleecharges.cpp
+	hud_photo.cpp
+	hud_points.cpp
+	hud_scope.cpp
+	hud_wavemode.cpp
 
 	hl/hl_baseentity.cpp
 	hl/hl_events.cpp

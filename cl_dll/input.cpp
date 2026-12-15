@@ -1051,7 +1051,9 @@ void CL_UnloadParticleMan();
 
 void DLLEXPORT HUD_Shutdown()
 {
-DiscordRPC_Shutdown();
+#ifdef SOURCESURGE_DISCORD_RPC
+	DiscordRPC_Shutdown();
+#endif
 	//	RecClShutdown();
 
 	ShutdownInput();
