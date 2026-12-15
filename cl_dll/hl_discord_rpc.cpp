@@ -2,7 +2,7 @@
 #include "cl_util.h"
 #include "hl_discord_rpc.h"
 
-#ifdef SOURCESURGE_DISCORD_RPC
+#if defined(SOURCESURGE_DISCORD_RPC) || (defined(_WIN32) && !defined(SOURCESURGE_NO_DISCORD_RPC))
 
 #include "discord/discord_rpc.h"
 #include "hud.h" // or cl_util.h, whichever gives you gEngfuncs in your cl_dll

@@ -189,7 +189,7 @@ the hud variables.
 
 void DLLEXPORT HUD_Init()
 {
-#ifdef SOURCESURGE_DISCORD_RPC
+#if defined(SOURCESURGE_DISCORD_RPC) || (defined(_WIN32) && !defined(SOURCESURGE_NO_DISCORD_RPC))
 	DiscordRPC_Init();
 #endif
 	//	RecClHudInit();
@@ -265,7 +265,7 @@ Called by engine every frame that client .dll is loaded
 
 void DLLEXPORT HUD_Frame(double time)
 {
-#ifdef SOURCESURGE_DISCORD_RPC
+#if defined(SOURCESURGE_DISCORD_RPC) || (defined(_WIN32) && !defined(SOURCESURGE_NO_DISCORD_RPC))
 	DiscordRPC_RunCallbacks();
 #endif
 	//	RecClHudFrame(time);

@@ -1051,7 +1051,7 @@ void CL_UnloadParticleMan();
 
 void DLLEXPORT HUD_Shutdown()
 {
-#ifdef SOURCESURGE_DISCORD_RPC
+#if defined(SOURCESURGE_DISCORD_RPC) || (defined(_WIN32) && !defined(SOURCESURGE_NO_DISCORD_RPC))
 	DiscordRPC_Shutdown();
 #endif
 	//	RecClShutdown();
