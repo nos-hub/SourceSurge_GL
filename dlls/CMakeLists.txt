@@ -115,6 +115,26 @@ target_sources(hl PRIVATE
 	xen.cpp
 	zombie.cpp
 
+	# SourceSurge mod sources (kept in sync with projects/vs2019/hldll.vcxproj)
+	checkpoint.cpp
+	debug_bot.cpp
+	duel1v1.cpp
+	edgebug.cpp
+	grapple.cpp
+	health_on_kill.cpp
+	hitfeedback.cpp
+	jumpstats.cpp
+	melee_kb.cpp
+	movement_tech.cpp
+	photo.cpp
+	photocamera.cpp
+	points.cpp
+	slam.cpp
+	sniper.cpp
+	stats.cpp
+	surffix.cpp
+	wave.cpp
+
 	../common/mathlib.cpp
 
 	../game_shared/filesystem_utils.cpp

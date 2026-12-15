@@ -122,7 +122,25 @@ HLDLL_OBJS = \
 	$(HLDLL_OBJ_DIR)/weapons_shared.o \
 	$(HLDLL_OBJ_DIR)/world.o \
 	$(HLDLL_OBJ_DIR)/xen.o \
-	$(HLDLL_OBJ_DIR)/zombie.o
+	$(HLDLL_OBJ_DIR)/zombie.o \
+	$(HLDLL_OBJ_DIR)/checkpoint.o \
+	$(HLDLL_OBJ_DIR)/debug_bot.o \
+	$(HLDLL_OBJ_DIR)/duel1v1.o \
+	$(HLDLL_OBJ_DIR)/edgebug.o \
+	$(HLDLL_OBJ_DIR)/grapple.o \
+	$(HLDLL_OBJ_DIR)/health_on_kill.o \
+	$(HLDLL_OBJ_DIR)/hitfeedback.o \
+	$(HLDLL_OBJ_DIR)/jumpstats.o \
+	$(HLDLL_OBJ_DIR)/melee_kb.o \
+	$(HLDLL_OBJ_DIR)/movement_tech.o \
+	$(HLDLL_OBJ_DIR)/photo.o \
+	$(HLDLL_OBJ_DIR)/photocamera.o \
+	$(HLDLL_OBJ_DIR)/points.o \
+	$(HLDLL_OBJ_DIR)/slam.o \
+	$(HLDLL_OBJ_DIR)/sniper.o \
+	$(HLDLL_OBJ_DIR)/stats.o \
+	$(HLDLL_OBJ_DIR)/surffix.o \
+	$(HLDLL_OBJ_DIR)/wave.o
 
 PM_OBJS = \
 	$(PM_OBJ_DIR)/pm_shared.o \
