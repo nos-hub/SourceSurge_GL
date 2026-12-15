@@ -27,6 +27,11 @@ void DeactivateSatchels(CBasePlayer* pOwner);
 class CGrenade : public CBaseMonster
 {
 public:
+	bool m_bParried;
+	void EXPORT ParryTouch(CBaseEntity* pOther);
+	void Parry(CBaseEntity* pParrier, const Vector& vecDir);
+	void ParryInstant(CBaseEntity* pParrier, const Vector& vecPos, const Vector& vecNormal);
+
 	void Spawn() override;
 
 	typedef enum
@@ -538,6 +543,8 @@ enum crowbar_e
 class CCrowbar : public CBasePlayerWeapon
 {
 public:
+	bool TryParry();
+
 	void WeaponIdle() override; 
 	void SecondaryAttack() override;
 	void HeavyStrike();
@@ -1076,6 +1083,11 @@ enum handgrenade_e
 class CHandGrenade : public CBasePlayerWeapon
 {
 public:
+	void SecondaryAttack() override;
+	void PrimeGrenade();
+	void UpdateThrowMode();
+	int m_iThrowMode;
+
 	void Spawn() override;
 	void Precache() override;
 	int iItemSlot() override { return 5; }

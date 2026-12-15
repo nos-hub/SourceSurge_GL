@@ -32,6 +32,15 @@
 #define KNIFE_HEAVY_DELAY 1.1f
 #define KNIFE_HEAVY_WINDUP 0.3f
 
+// --- grenade parry ---------------------------------------------------------
+// Detection volume = cylinder along the view direction (range x radius).
+// Heavy parry is a bit bigger but only gets ONE check, right when the wind-up ends.
+#define KNIFE_PARRY_LIGHT_RANGE 72.0f
+#define KNIFE_PARRY_LIGHT_RADIUS 20.0f
+#define KNIFE_PARRY_HEAVY_RANGE 88.0f
+#define KNIFE_PARRY_HEAVY_RADIUS 28.0f
+#define KNIFE_PARRY_AIM_DISTANCE 8192.0f
+
 #define CROWBAR_BODYHIT_VOLUME 128
 #define CROWBAR_WALLHIT_VOLUME 512
 #define CROWBAR_RANGE 50
@@ -216,6 +225,86 @@ bool CCrowbar::CanBackstab(CBaseEntity* pVictim)
 }
 
 
+// Grenade parry. Server only (the grenade's new velocity is replicated normally).
+//   light swing  -> grenade is redirected at the crosshair, only explodes on world/player contact
+//   heavy swing  -> grenade becomes a hitscan: it detonates right where the crosshair points
+// Works on ANY "grenade" entity, own or enemy, and a parried grenade can be parried again.
+bool CCrowbar::TryParry()
+{
+#ifndef CLIENT_DLL
+	const bool bHeavy = m_bHeavySwing;
+	const float flRange = bHeavy ? KNIFE_PARRY_HEAVY_RANGE : KNIFE_PARRY_LIGHT_RANGE;
+	const float flRadius = bHeavy ? KNIFE_PARRY_HEAVY_RADIUS : KNIFE_PARRY_LIGHT_RADIUS;
+
+	UTIL_MakeVectors(m_pPlayer->pev->v_angle);
+	const Vector vecEye = m_pPlayer->GetGunPosition();
+	const Vector vecFwd = gpGlobals->v_forward;
+
+	// closest grenade inside the cylinder in front of the view, with line of sight
+	CGrenade* pBest = NULL;
+	float flBestDist = flRange;
+
+	CBaseEntity* pEnt = NULL;
+	while ((pEnt = UTIL_FindEntityByClassname(pEnt, "grenade")) != NULL)
+	{
+		Vector vecRel = pEnt->pev->origin - vecEye;
+		float flFwdDist = DotProduct(vecRel, vecFwd);
+		if (flFwdDist < 0 || flFwdDist > flBestDist)
+			continue;
+
+		Vector vecLateral = vecRel - vecFwd * flFwdDist;
+		if (vecLateral.Length() > flRadius)
+			continue;
+
+		// no parrying through walls (ignore_monsters: only the world can block)
+		TraceResult trLos;
+		UTIL_TraceLine(vecEye, pEnt->pev->origin, ignore_monsters, ENT(m_pPlayer->pev), &trLos);
+		if (trLos.flFraction < 1.0)
+			continue;
+
+		pBest = static_cast<CGrenade*>(pEnt);
+		flBestDist = flFwdDist;
+	}
+
+	if (!pBest)
+		return false;
+
+	const Vector vecParryPos = pBest->pev->origin;
+
+	// where is the crosshair pointing? (the grenade must not block its own aim trace)
+	const int iOldSolid = pBest->pev->solid;
+	pBest->pev->solid = SOLID_NOT;
+	TraceResult trAim;
+	UTIL_TraceLine(vecEye, vecEye + vecFwd * KNIFE_PARRY_AIM_DISTANCE, dont_ignore_monsters, ENT(m_pPlayer->pev), &trAim);
+	pBest->pev->solid = iOldSolid;
+
+	if (bHeavy && trAim.flFraction < 1.0f)
+	{
+		// hitscan: teleport to the aim point (+ small normal offset), Detonate() on the next think
+		pBest->ParryInstant(m_pPlayer, trAim.vecEndPos, trAim.vecPlaneNormal);
+	}
+	else
+	{
+		// light parry (or heavy with nothing to hit): fly from where it is toward the aim point
+		Vector vecDir = trAim.vecEndPos - pBest->pev->origin;
+		if (vecDir.Length() < 16.0f || DotProduct(vecDir.Normalize(), vecFwd) < 0.5f)
+			vecDir = vecFwd; // point blank / aim point behind the nade: just use the view direction
+		pBest->Parry(m_pPlayer, vecDir.Normalize());
+	}
+
+	EMIT_SOUND_DYN(ENT(m_pPlayer->pev), CHAN_ITEM,
+		bHeavy ? "weapons/cbar_hit2.wav" : "weapons/cbar_hit1.wav",
+		1.0, ATTN_NORM, 0, 96 + RANDOM_LONG(0, 4));
+	UTIL_Sparks(vecParryPos);
+	m_pPlayer->m_iWeaponVolume = CROWBAR_WALLHIT_VOLUME;
+
+	return true;
+#else
+	return false;
+#endif
+}
+
+
 void CCrowbar::PrimaryAttack()
 {
 	m_bHeavySwing = false;
@@ -301,6 +390,20 @@ bool CCrowbar::Swing(bool fFirst)
 			0.0, g_vecZero, g_vecZero, 0, 0, 0, 0, 0, 0);
 	}
 
+#ifndef CLIENT_DLL
+	// Grenade parry comes before the normal hit, but never steals a backstab.
+	// Light: checked on the swing and again on SwingAgain (0.1s later).
+	// Heavy: checked exactly once, when the wind-up ends (HeavyStrike).
+	if (!CanBackstab(CBaseEntity::Instance(tr.pHit)) && TryParry())
+	{
+		if (fFirst && fLight)
+		{
+			m_flNextPrimaryAttack = m_flNextSecondaryAttack = GetNextAttackDelay(flDelay);
+			m_pPlayer->SetAnimation(PLAYER_ATTACK1);
+		}
+		return true; // counts as a hit: no SwingAgain, no damage
+	}
+#endif
 
 	if (tr.flFraction >= 1.0)
 	{
