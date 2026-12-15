@@ -119,8 +119,24 @@ function(set_common_properties TARGET_NAME)
 		$<$<PLATFORM_ID:Linux>:-static-libstdc++ -Wl,-Map,${TARGET_NAME}_map.txt -Wl,--no-undefined>)
 endfunction()
 
+# FreeVGUI: use the statically-linked FreeVGUI for non-i386 targets (x86_64 Linux etc.).
+# Win32/i386 keeps the original prebuilt vgui.so / import-lib path.
+if (WIN32 OR CMAKE_SYSTEM_PROCESSOR MATCHES "^(i.86|i386|i686|x86)$")
+	set(USE_STATIC_FREEVGUI OFF CACHE BOOL "Use statically linked FreeVGUI (for non-i386 targets)" FORCE)
+else()
+	set(USE_STATIC_FREEVGUI ON CACHE BOOL "Use statically linked FreeVGUI (for non-i386 targets)" FORCE)
+endif()
+
+if (USE_STATIC_FREEVGUI)
+	add_subdirectory(freevgui)
+endif()
+
 add_subdirectory(cl_dll)
 add_subdirectory(dlls)
+
+if (USE_STATIC_FREEVGUI AND TARGET client)
+	target_compile_definitions(client PRIVATE INTERNAL_VGUI_SUPPORT)
+endif()
 
 # Set Visual Studio starting project
 set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT client)

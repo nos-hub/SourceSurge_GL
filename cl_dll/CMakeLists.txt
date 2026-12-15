@@ -8,14 +8,21 @@
 # This is how it was done in the original Linux makefiles as well
 # DO NOT DO THIS FOR ANY OTHER LIBRARIES YOU USE! If you must ship a dynamic library you should use the same approach used for OpenAL.
 
-add_library(vgui SHARED IMPORTED)
 add_library(SDL2 SHARED IMPORTED)
-
-target_include_directories(vgui INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/../utils/vgui/include)
 target_include_directories(SDL2 INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/../external)
 
+if (NOT USE_STATIC_FREEVGUI)
+	add_library(vgui SHARED IMPORTED)
+	target_include_directories(vgui INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/../utils/vgui/include)
+else()
+	# FreeVGUI provides the vgui target; keep using the original VGUI headers.
+	target_include_directories(vgui INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/../utils/vgui/include)
+endif()
+
 if (WIN32)
-	set_target_properties(vgui PROPERTIES IMPORTED_IMPLIB "${CMAKE_CURRENT_SOURCE_DIR}/../utils/vgui/lib/win32_vc16/vgui.lib")
+	if (NOT USE_STATIC_FREEVGUI)
+		set_target_properties(vgui PROPERTIES IMPORTED_IMPLIB "${CMAKE_CURRENT_SOURCE_DIR}/../utils/vgui/lib/win32_vc16/vgui.lib")
+	endif()
 	set_target_properties(SDL2 PROPERTIES IMPORTED_IMPLIB "${CMAKE_CURRENT_SOURCE_DIR}/../lib/public/SDL2.lib")
 else()
 	# Linux: the bundled linux/*.so files in this repo are 32-bit.
@@ -39,11 +46,16 @@ else()
 	endif()
 
 	# vgui: copy the selected .so next to the build so the linker resolves it like the original makefiles.
-	if (NOT EXISTS "${SOURCESURGE_LINUX_VGUI_SO}")
-		message(FATAL_ERROR "Linux vgui.so not found at ${SOURCESURGE_LINUX_VGUI_SO}. Set SOURCESURGE_LINUX_VGUI_SO to a vgui.so matching the target architecture (the bundled linux/release/vgui.so is 32-bit).")
+	# Only used when not linking FreeVGUI statically.
+	if (NOT USE_STATIC_FREEVGUI)
+		if (NOT EXISTS "${SOURCESURGE_LINUX_VGUI_SO}")
+			message(FATAL_ERROR "Linux vgui.so not found at ${SOURCESURGE_LINUX_VGUI_SO}. Set SOURCESURGE_LINUX_VGUI_SO to a vgui.so matching the target architecture (the bundled linux/release/vgui.so is 32-bit).")
+		endif()
+		configure_file(${SOURCESURGE_LINUX_VGUI_SO} ${CMAKE_CURRENT_BINARY_DIR}/vgui${CMAKE_SHARED_LIBRARY_SUFFIX} COPYONLY)
+		set_target_properties(vgui PROPERTIES IMPORTED_LOCATION "${CMAKE_CURRENT_BINARY_DIR}/vgui${CMAKE_SHARED_LIBRARY_SUFFIX}")
+	else()
+		message(STATUS "SourceSurge: using statically linked FreeVGUI (no prebuilt vgui.so needed).")
 	endif()
-	configure_file(${SOURCESURGE_LINUX_VGUI_SO} ${CMAKE_CURRENT_BINARY_DIR}/vgui${CMAKE_SHARED_LIBRARY_SUFFIX} COPYONLY)
-	set_target_properties(vgui PROPERTIES IMPORTED_LOCATION "${CMAKE_CURRENT_BINARY_DIR}/vgui${CMAKE_SHARED_LIBRARY_SUFFIX}")
 endif()
 
 # Optional Discord Rich Presence (enabled by default; requires discord-rpc library for target platform)
