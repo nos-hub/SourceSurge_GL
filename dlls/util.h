@@ -36,7 +36,9 @@ inline globalvars_t* gpGlobals = nullptr;
 static inline int MAKE_STRING(const char *szValue)
 {
 	long long ptrdiff = szValue - STRING(0);
-	if( ptrdiff > INT_MAX || ptrdiff < INT_MIN )
+	// Negative offsets are not representable by STRING() (it casts the offset to unsigned int),
+	// so treat them as out-of-range and allocate a string instead.
+	if( ptrdiff < 0 || ptrdiff > INT_MAX )
 		return ALLOC_STRING( szValue );
 	else
 		return (int)ptrdiff;
