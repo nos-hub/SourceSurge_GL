@@ -43,6 +43,12 @@ cl_enginefunc_t gEngfuncs;
 CHud gHUD;
 TeamFortressViewport* gViewPort = NULL;
 
+#if defined( INTERNAL_VGUI_SUPPORT )
+// declare InitVGUISupportAPI so that linker doesn't remove it because nothing references it
+extern "C" void InitVGUISupportAPI( void *api );
+void *g_pKeepVGUISupport = (void *)InitVGUISupportAPI;
+#endif
+
 
 #include "particleman.h"
 IParticleMan* g_pParticleMan = nullptr;
