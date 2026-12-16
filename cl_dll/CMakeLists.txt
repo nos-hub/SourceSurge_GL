@@ -127,6 +127,21 @@ target_link_libraries(client PRIVATE
 if (UNIX)
 	# Tell the linker to search for vgui.so and SDL2-2.0.so.0 in here
 	target_link_directories(client PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+
+	# Client calls OpenGL directly (e.g. bodycam.cpp). Link GL on Linux.
+	find_package(OpenGL QUIET)
+	if (TARGET OpenGL::GL)
+		target_link_libraries(client PRIVATE OpenGL::GL)
+	elseif (OPENGL_gl_LIBRARY)
+		target_link_libraries(client PRIVATE ${OPENGL_gl_LIBRARY})
+	else()
+		find_library(SOURCESURGE_OPENGL_LIB NAMES GL)
+		if (SOURCESURGE_OPENGL_LIB)
+			target_link_libraries(client PRIVATE ${SOURCESURGE_OPENGL_LIB})
+		else()
+			message(FATAL_ERROR "OpenGL library not found. Install libgl-dev (mesa-common-dev) and reconfigure.")
+		endif()
+	endif()
 endif()
 
 target_link_options(client PRIVATE
