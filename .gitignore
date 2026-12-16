@@ -36,3 +36,7 @@ CMakeFiles/
 build/
 **/int/
 linux/release/
+
+# Linux/CMake build dirs
+build-linux-x64/
+build-*/
