@@ -24,12 +24,19 @@ More systems are planned as the foundation stabilizes.
 ---
 
 ## Running the mod
-**needs windows - not linux compatible**
 
-1. download the latest release from the [Discord](https://discord.gg/PUsJJPeJQH)
-2. extract the zip file named "xash3d-fwgs-win32-i386"
-3. launch "Source Surge GL.exe" (note : if you want the console open the game with the .bat file server you can find in the discord)
-if any issues ask in the discord directly.
+**Windows only — not Linux compatible**
+
+1. Grab the latest release from the [Releases tab](https://github.com/nos-hub/SourceSurge_GL/releases).
+2. Extract the zip (`xash3d-fwgs-win32-i386`).
+3. Copy **your own** `valve` folder from your legitimate Half-Life install
+   (e.g. `Steam/steamapps/common/Half-Life/valve`) into the extracted
+   `xash3d-fwgs-win32-i386` folder.
+   > Half-Life game assets are **not** included and must not be redistributed.
+4. Launch the game with **`launch.bat`** (opens the console) or
+   `Source Surge GL.exe` (normal launch).
+
+If you run into issues, ask in the [Discord](https://discord.gg/PUsJJPeJQH).
 
 ---
 
