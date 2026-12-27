@@ -35,6 +35,7 @@
 #include "gamerules.h"
 #include "pm_defs.h"
 #include "duel1v1_shared.h"
+#include "ss_results.h"
 #include "duel1v1.h"
 
 #include <math.h>
@@ -76,6 +77,10 @@ struct Duel
 	char  hiderWeapons[256];      // hide & seek: hider whitelist
 	bool  cfgDirty;
 	float nextCfg;
+	// ranking, captured when the match goes live (a leaver can no longer be asked)
+	bool  ranked;
+	char  ssId[2][SS_PLAYERID_LEN];
+	char  ssName[2][32];
 };
 
 static Duel g_duels[MAX_DUELS];
@@ -991,10 +996,68 @@ static void StartCountdown(Duel &d)
 	}
 }
 
+#define DUEL_RANKED_MIN_SECONDS 30
+
+// ranked = official server, default settings and two different verified players
+static void CaptureRanked(Duel &d)
+{
+	d.ranked = SSResults_Enabled();
+	for (int i = 0; i < DUEL_NUM_OPTS; i++)
+		if (d.opt[i] != CVAR_GET_FLOAT(g_Duel1v1Opts[i].cvar))
+			d.ranked = false;
+	if (strcmp(d.weapons, CVAR_GET_STRING("ss_1v1_weapons")) || strcmp(d.hiderWeapons, CVAR_GET_STRING("ss_1v1_hns_hider_weapons")))
+		d.ranked = false;
+
+	for (int k = 0; k < 2; k++)
+	{
+		CBasePlayer *p = PlayerByIdx(d.duelist[k]);
+		if (!SSResults_PlayerID(p, d.ssId[k], sizeof(d.ssId[k])))
+		{
+			d.ranked = false;
+			continue;
+		}
+		strncpy(d.ssName[k], STRING(p->pev->netname), sizeof(d.ssName[k]) - 1);
+		d.ssName[k][sizeof(d.ssName[k]) - 1] = 0;
+	}
+	if (!strcmp(d.ssId[0], d.ssId[1]))
+		d.ranked = false;
+
+	for (int k = 0; k < 2; k++)
+	{
+		CBasePlayer *p = PlayerByIdx(d.duelist[k]);
+		if (p)
+			ClientPrint(p->pev, HUD_PRINTTALK, d.ranked ? "[1v1] This duel is RANKED\n" : "[1v1] This duel is unranked\n");
+	}
+}
+
+// winner: 0 or 1 (index in duelist[]). Saved once per match.
+static void SaveRanked(Duel &d, int winner, bool forfeit)
+{
+	const int secs = (int)(gpGlobals->time - d.matchStart);
+	if (!d.ranked || !SSResults_Enabled())
+		return;
+	d.ranked = false;
+	if (!forfeit && secs < DUEL_RANKED_MIN_SECONDS)
+		return;
+
+	char body[1024] = "";
+	SSResults_Add(body, sizeof(body), "\"mode\":\"%s\",\"duration\":%d,\"forfeit\":%s",
+		Hns(d) ? "ranked_hns" : "ranked_1v1", secs, forfeit ? "true" : "false");
+	for (int n = 0; n < 2; n++)
+	{
+		const int k = n ? 1 - winner : winner;
+		SSResults_Add(body, sizeof(body), ",\"%s\":{\"player_id\":\"%s\",\"name\":", n ? "loser" : "winner", d.ssId[k]);
+		SSResults_String(body, sizeof(body), d.ssName[k]);
+		SSResults_Add(body, sizeof(body), ",\"score\":%d}", g_score[d.duelist[k]]);
+	}
+	SSResults_Write("duel", body);
+}
+
 static void StartLive(Duel &d)
 {
 	d.state = DUEL_LIVE;
 	d.matchStart = gpGlobals->time;
+	CaptureRanked(d);
 	for (int k = 0; k < 2; k++)
 	{
 		const int idx = d.duelist[k];
@@ -1019,6 +1082,10 @@ static void EndMatch(Duel &d, int forcedWinner)
 		d.winner = g_hnsTime[a] < g_hnsTime[b] ? a : (g_hnsTime[b] < g_hnsTime[a] ? b : 0);
 	else
 		d.winner = g_score[a] > g_score[b] ? a : (g_score[b] > g_score[a] ? b : 0);
+
+	if (d.winner > 0)
+		SaveRanked(d, d.winner == a ? 0 : 1, false);
+	d.ranked = false;
 
 	d.state = DUEL_ENDED;
 	d.stateEnd = gpGlobals->time + 8.0f;
@@ -1344,6 +1411,9 @@ static void ThinkDuel(Duel &d, float now, float dt)
 	// someone left: end it, kill the one who stayed so he restarts clean
 	if (!PlayerByIdx(d.duelist[0]) || !PlayerByIdx(d.duelist[1]))
 	{
+		// leaving a live ranked match counts as a loss
+		if (d.state == DUEL_LIVE && (PlayerByIdx(d.duelist[0]) || PlayerByIdx(d.duelist[1])))
+			SaveRanked(d, PlayerByIdx(d.duelist[0]) ? 0 : 1, true);
 		EndDuel(d, true);
 		return;
 	}
@@ -1602,6 +1672,9 @@ bool Duel1v1_ClientCommand(CBasePlayer *p, const char *cmd)
 		CBasePlayer *po = PlayerByIdx(other);
 		if (po)
 			ClientPrint(po->pev, HUD_PRINTTALK, UTIL_VarArgs("[1v1] %s cancelled the duel\n", STRING(p->pev->netname)));
+		// so does cancelling it
+		if (d->state == DUEL_LIVE)
+			SaveRanked(*d, idx == d->duelist[0] ? 1 : 0, true);
 		EndDuel(*d, wasMatch); // a running match is aborted: both players are killed to reset them
 		return true;
 	}

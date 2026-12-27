@@ -126,6 +126,7 @@ HLDLL_OBJS = \
 	$(HLDLL_OBJ_DIR)/checkpoint.o \
 	$(HLDLL_OBJ_DIR)/debug_bot.o \
 	$(HLDLL_OBJ_DIR)/duel1v1.o \
+	$(HLDLL_OBJ_DIR)/ss_results.o \
 	$(HLDLL_OBJ_DIR)/edgebug.o \
 	$(HLDLL_OBJ_DIR)/grapple.o \
 	$(HLDLL_OBJ_DIR)/health_on_kill.o \

@@ -136,6 +136,7 @@ target_sources(hl PRIVATE
 	stats.cpp
 	surffix.cpp
 	wave.cpp
+	ss_results.cpp
 
 	../common/mathlib.cpp
 

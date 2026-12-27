@@ -229,6 +229,7 @@ xcopy /Y /Q "$(TargetDir)hl.pdb" "D:\.SourceSurge_gld\xash3d-fwgs-win32-i386\sou
     <ClCompile Include="..\..\dlls\util.cpp" />
     <ClCompile Include="..\..\dlls\vehicle.cpp" />
     <ClCompile Include="..\..\dlls\wave.cpp" />
+    <ClCompile Include="..\..\dlls\ss_results.cpp" />
     <ClCompile Include="..\..\dlls\weapons.cpp" />
     <ClCompile Include="..\..\dlls\weapons_shared.cpp" />
     <ClCompile Include="..\..\dlls\world.cpp" />

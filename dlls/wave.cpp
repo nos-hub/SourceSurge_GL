@@ -40,6 +40,7 @@
 #include "UserMessages.h"
 #include "points.h"
 #include "wave.h"
+#include "ss_results.h"
 #include "melee_kb.h"
 #include "duel1v1.h"
 
@@ -125,6 +126,8 @@ struct wave_state_t
 	int deathsBy[WAVE_MAX_PLAYERS + 1];
 	bool wasAlive[WAVE_MAX_PLAYERS + 1];
 	bool seen[WAVE_MAX_PLAYERS + 1]; // took part in the session
+	bool inWave[WAVE_MAX_PLAYERS + 1]; // was alive during the current wave
+	int wavesBy[WAVE_MAX_PLAYERS + 1]; // waves played
 	char name[WAVE_MAX_PLAYERS + 1][32];
 
 	int firstDeath;	 // slot of the first player to die (0 = nobody yet)
@@ -306,7 +309,7 @@ static void Wave_SamplePoints()
 		const bool alive = Wave_PlayerAlive(pEnt);
 		// "played" = was alive during at least one wave
 		if (alive && g_Wave.state == WAVE_NET_ACTIVE)
-			g_Wave.seen[i] = true;
+			g_Wave.seen[i] = g_Wave.inWave[i] = true;
 		if (g_Wave.wasAlive[i] && !alive && pEnt->pev->deadflag != DEAD_NO &&
 			(pEnt->pev->flags & FL_SPECTATOR) == 0)
 		{
@@ -329,6 +332,8 @@ static void Wave_ResetPeaks()
 		g_Wave.deathsBy[i] = 0;
 		g_Wave.wasAlive[i] = false;
 		g_Wave.seen[i] = false;
+		g_Wave.inWave[i] = false;
+		g_Wave.wavesBy[i] = 0;
 		g_Wave.name[i][0] = 0;
 	}
 	g_Wave.firstDeath = 0;
@@ -991,8 +996,21 @@ static void Wave_BeginWave()
 	UTIL_ClientPrintAll(HUD_PRINTCENTER, msg);
 }
 
+// a wave ended (cleared or lost): count it for everybody who played it
+static void Wave_CountPlayed()
+{
+	for (int i = 1; i <= WAVE_MAX_PLAYERS; i++)
+	{
+		if (g_Wave.inWave[i])
+			g_Wave.wavesBy[i]++;
+		g_Wave.inWave[i] = false;
+	}
+}
+
 static void Wave_Cleared()
 {
+	Wave_CountPlayed();
+
 	// fastest / slowest wave of the session
 	int dur = (int)(gpGlobals->time - g_Wave.waveBeginTime + 0.5f);
 	if (dur < 1)
@@ -1110,13 +1128,47 @@ static void Wave_FlagCheats()
 
 #define WAVE_STATS_ROWS 8 // players shown on the end stats screen
 
+// ranked servers only: the run, with the verified players still connected
+static void Wave_SaveResult(int secs)
+{
+	if (g_Wave.cheated || !SSResults_Enabled())
+		return;
+
+	static char body[8192];
+	body[0] = 0;
+	SSResults_Add(body, sizeof(body), "\"difficulty\":\"%s\",\"wave_reached\":%d,\"waves_cleared\":%d,\"duration\":%d,\"players\":[",
+		g_WaveDiff[g_Wave.difficulty].name, g_Wave.wave, g_Wave.wavesCleared, secs);
+
+	int count = 0;
+	for (int i = 1; i <= gpGlobals->maxClients && i <= WAVE_MAX_PLAYERS; i++)
+	{
+		CBaseEntity* pEnt = UTIL_PlayerByIndex(i);
+		char id[SS_PLAYERID_LEN];
+		if (!g_Wave.seen[i] || g_Wave.wavesBy[i] < 1 || !Wave_IsConnected(pEnt) ||
+			!SSResults_PlayerID((CBasePlayer*)pEnt, id, sizeof(id)))
+			continue;
+
+		SSResults_Add(body, sizeof(body), "%s{\"player_id\":\"%s\",\"name\":", count++ ? "," : "", id);
+		SSResults_String(body, sizeof(body), g_Wave.name[i]);
+		SSResults_Add(body, sizeof(body), ",\"points\":%d,\"kills\":%d,\"deaths\":%d,\"waves_played\":%d}",
+			g_Wave.peakBy[i], g_Wave.killsBy[i], g_Wave.deathsBy[i], g_Wave.wavesBy[i]);
+	}
+	SSResults_Add(body, sizeof(body), "]");
+
+	if (count > 0)
+		SSResults_Write("wave", body);
+}
+
 static void Wave_GameOver()
 {
 	Wave_LoadHighScores();
 	Wave_SamplePoints();
+	Wave_CountPlayed();
 
 	const int diff = g_Wave.difficulty;
 	const int secs = (int)(gpGlobals->time - g_Wave.startTime);
+
+	Wave_SaveResult(secs);
 
 	// only players still connected count: those who left are not in seen[]
 	g_Wave.peakPoints = 0;
@@ -1312,6 +1364,8 @@ static void Wave_ClearSlot(int i)
 	g_Wave.deathsBy[i] = 0;
 	g_Wave.wasAlive[i] = false;
 	g_Wave.seen[i] = false;
+	g_Wave.inWave[i] = false;
+	g_Wave.wavesBy[i] = 0;
 	g_Wave.name[i][0] = 0;
 
 	if (g_Wave.firstDeath == i)
@@ -1791,6 +1845,8 @@ static void Wave_DllInfoCmd()
 
 void Wave_Init()
 {
+	SSResults_Init();
+
 	CVAR_REGISTER(&g_cvWaveAuto);
 	CVAR_REGISTER(&g_cvWaveRespawnLock);
 
