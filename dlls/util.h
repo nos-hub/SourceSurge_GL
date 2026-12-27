@@ -30,7 +30,7 @@ inline void MESSAGE_BEGIN(int msg_dest, int msg_type, const float* pOrigin, entv
 inline globalvars_t* gpGlobals = nullptr;
 
 // Use this instead of ALLOC_STRING on constant strings
-#define STRING(offset) ((const char*)(gpGlobals->pStringBase + (unsigned int)(offset)))
+#define STRING(offset) ((const char*)(gpGlobals->pStringBase + (int)(offset)))
 #if (defined(__LP64__) || defined(_WIN64)) && !defined(CLIENT_DLL)
 #include <limits.h>
 static inline int MAKE_STRING(const char *szValue)
