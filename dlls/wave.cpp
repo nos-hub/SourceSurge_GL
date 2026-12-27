@@ -41,6 +41,7 @@
 #include "points.h"
 #include "wave.h"
 #include "melee_kb.h"
+#include "duel1v1.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -878,6 +879,12 @@ static void Wave_AlertEnemies()
 		if (!pTarget)
 			continue;
 
+		// 1v1 duelists are ghosts: never target them
+		if (pTarget->pev->flags & FL_NOTARGET)
+			continue;
+		if (Duel1v1_Separated(pEnt->edict(), pTarget->edict()))
+			continue;
+
 		pMon->m_hEnemy = pTarget;
 		pMon->m_vecEnemyLKP = pTarget->pev->origin;
 		pMon->SetConditions(bits_COND_NEW_ENEMY);
@@ -1278,9 +1285,27 @@ static void Wave_GameOver()
 	Wave_Send(true);
 }
 
+// v5: 0 = no wave activity, 1 = wave ready-up sequence, 2 = a wave run is in progress.
+int Wave_DuelPhase(void)
+{
+	switch (g_Wave.state)
+	{
+	case WAVE_NET_PREP:
+	case WAVE_NET_ACTIVE:
+		return 2; // run in progress (countdown to first wave, waves, between waves, boss)
+	case WAVE_NET_LOBBY:
+		return 1; // ready-up + vote, nothing spawned yet
+	default:
+		return 0; // OFF / RETRY / STATS: nothing running
+	}
+}
+
 // begins wave 1 (after a short countdown) with the given difficulty
 static void Wave_Start(int difficulty)
 {
+	// v5: a wave run started - cancel every duel before anything is spawned/teleported.
+	Duel1v1_CancelAllForWave();
+
 	Wave_LoadHighScores();
 	Wave_ClearEnemies(true);
 	g_Wave.locked = false; // cvars + respawn lock come when the first wave begins

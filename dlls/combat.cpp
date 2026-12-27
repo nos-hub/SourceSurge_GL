@@ -24,6 +24,7 @@
 #include "util.h"
 #include "cbase.h"
 #include "monsters.h"
+#include "duel1v1.h"
 #include "soundent.h"
 #include "decals.h"
 #include "animation.h"
@@ -837,6 +838,9 @@ GLOBALS ASSUMED SET:  g_iSkillLevel
 */
 bool CBaseMonster::TakeDamage(entvars_t* pevInflictor, entvars_t* pevAttacker, float flDamage, int bitsDamageType)
 {
+	if ( !Duel1v1_AllowDamage( this, pevInflictor, pevAttacker ) )
+		return 0;
+
 	float flTake;
 	Vector vecDir;
 

@@ -21,6 +21,7 @@
 #include "decals.h"
 #include "gamerules.h"
 #include "game.h"
+#include "duel1v1.h"
 #include "pm_shared.h"
 
 void EntvarsKeyvalue(entvars_t* pev, KeyValueData* pkvd);
@@ -93,11 +94,18 @@ static DLL_FUNCTIONS gFunctionTable =
 		AllowLagCompensation,	  //pfnAllowLagCompensation
 };
 
+// pfnShouldCollide must return int, Duel1v1_ShouldCollide returns bool.
+static int Duel1v1_ShouldCollideInt(edict_t *pentTouched, edict_t *pentOther)
+{
+	return Duel1v1_ShouldCollide(pentTouched, pentOther) ? 1 : 0;
+}
+
 NEW_DLL_FUNCTIONS gNewDLLFunctions =
 	{
 		OnFreeEntPrivateData, //pfnOnFreeEntPrivateData
 		GameDLLShutdown,
-};
+		Duel1v1_ShouldCollideInt, //pfnShouldCollide
+	};
 
 static void SetObjectCollisionBox(entvars_t* pev);
 

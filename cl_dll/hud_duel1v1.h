@@ -21,8 +21,10 @@ public:
 	void Reset(void);
 
 	// user messages
-	bool MsgFunc_DuelState(const char *pszName, int iSize, void *pbuf);
-	bool MsgFunc_DuelCfg(const char *pszName, int iSize, void *pbuf);
+	int  MsgFunc_DuelState(const char *pszName, int iSize, void *pbuf);
+	int  MsgFunc_DuelCfg(const char *pszName, int iSize, void *pbuf);
+	int  MsgFunc_DuelSound(const char *pszName, int iSize, void *pbuf);   // v4: sounds routed by the server (positional spawn sound, same-world sounds)
+	int  MsgFunc_DuelGhost(const char *pszName, int iSize, void *pbuf);   // v4: who is in which world / who is busy
 
 	// engine entry points (hooked from view.cpp / input.cpp / tri.cpp)
 	bool CalcRefdef(struct ref_params_s *pparams);          // true = we set the view, skip normal one
@@ -32,13 +34,15 @@ public:
 	void MouseEvent(int mstate);
 
 	void ToggleMenu(void);
-	bool IsActive(void) const;
-	bool IsChoosing(void) const;
+	bool Enabled(void) const;     // the server sends duel messages (ss_1v1 1)
+	bool IsActive(void) const;    // I am in a duel (any phase)
+	bool IsChoosing(void) const;  // I am dead and picking a respawn spot
+	bool MuteEntity(int entIndex) const; // v4: true if this player's events/sounds must be ignored (he is in another world)
 
 private:
 	// helpers
 	float Cfg(const char *name) const;
-	bool  IsHost(void) const;
+	bool  IsOwner(void) const;
 	bool  OverMenu(void) const;
 	void  EnterChoosing(void);
 	void  UpdateCursor(void);
@@ -52,23 +56,30 @@ private:
 	void  DrawChoosingHud(void);
 	void  DrawCursor(void);
 
-	// server state (DuelState message)
+	// server state (DuelState message). Players who are not in the duel always receive state OFF.
 	int   m_state;
 	int   m_myScore, m_enScore, m_killLimit;
 	int   m_secLeft;      // -1 = none
-	int   m_flags;        // 1 my ready, 2 enemy ready, 4 choosing, 8 duelist
+	int   m_flags;        // 1 my ready, 2 enemy ready, 4 choosing, 8 I am a duelist
 	int   m_enemyIdx;
 	int   m_winner;       // 0 none, 1 you, 2 enemy, 3 draw
 	int   m_pickTenths;
+	float m_enemyTarget[3];
+	float m_enemy[3];     // smoothed
+	float m_lastMsg;
+	bool  m_wasChoosing;
+
+	// v2 / v3 fields
 	int   m_mode;         // 0 duel, 1 hide & seek
 	int   m_hiderRel;     // 0 none, 1 you are the hider, 2 the enemy is the hider
 	int   m_myTimeT;      // my clock in tenths of a second
 	int   m_enTimeT;      // enemy clock in tenths of a second
 	int   m_respTenths;   // my automatic respawn countdown in tenths (hide & seek)
-	float m_enemyTarget[3];
-	float m_enemy[3];     // smoothed
-	float m_lastMsg;
-	bool  m_wasChoosing;
+	int   m_ownerRel;     // 0 not in a duel, 1 I started the duel (I edit the options), 2 the enemy did
+
+	// v4: worlds (DuelGhost message). One byte per player index 1..32: bit 7 = in a duel, low bits = ghost arena (0 = outside)
+	unsigned char m_ghost[33];
+	float m_lastGhost;
 
 	// settings (DuelCfg message)
 	float m_cfg[DUEL_MAX_OPTS];
@@ -98,5 +109,9 @@ private:
 	Hit   m_hit[DUEL_MAX_HITS];
 	int   m_nHit;
 };
+
+// v4: call this at the top of every client event handler (weapon fire etc.): if it returns true, skip the event.
+//   void EV_FireGlock1( event_args_t *args ) { if ( Duel1v1_MuteEvent( args->entindex ) ) return; ... }
+bool Duel1v1_MuteEvent(int entindex);
 
 #endif // HUD_DUEL1V1_H

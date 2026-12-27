@@ -359,6 +359,9 @@ void CBasePlayer::TraceAttack(entvars_t* pevAttacker, float flDamage, Vector vec
 
 bool CBasePlayer::TakeDamage(entvars_t* pevInflictor, entvars_t* pevAttacker, float flDamage, int bitsDamageType)
 {
+	if (!Duel1v1_AllowDamage(this, pevInflictor, pevAttacker))
+		return 0;
+
 	flDamage *= Wave_DamageScale(pevAttacker); 
 
 	// have suit diagnose the problem - ie: report damage type
@@ -1868,6 +1871,7 @@ void CBasePlayer::UpdateStatusBar()
 
 void CBasePlayer::PreThink()
 {
+	Duel1v1_SemiclipBegin( this );
 	Edgebug_PreThink(this);
 
 	int buttonsChanged = (m_afButtonLast ^ pev->button); // These buttons have changed this frame
@@ -2648,6 +2652,7 @@ void CBasePlayer::UpdatePlayerSound()
 
 void CBasePlayer::PostThink()
 {
+	Duel1v1SemiclipScope duel1v1Scope;
 	JumpStats_PostThink(this);
 
 	if (g_fGameOver)

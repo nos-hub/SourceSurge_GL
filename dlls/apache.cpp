@@ -17,6 +17,7 @@
 #include "util.h"
 #include "cbase.h"
 #include "monsters.h"
+#include "duel1v1.h"
 #include "weapons.h"
 #include "effects.h"
 
@@ -914,6 +915,9 @@ void CApache::ShowDamage()
 
 bool CApache::TakeDamage(entvars_t* pevInflictor, entvars_t* pevAttacker, float flDamage, int bitsDamageType)
 {
+	if ( !Duel1v1_AllowDamage( this, pevInflictor, pevAttacker ) )
+		return 0;
+
 	if (pevInflictor->owner == edict())
 		return false;
 

@@ -3638,6 +3638,10 @@ invoked by each side as appropriate.  There should be no distinction, internally
 and client.  This will ensure that prediction behaves appropriately.
 */
 
+#ifndef CLIENT_DLL
+extern "C" void Duel1v1_HookPM(struct playermove_s *ppmove);
+#endif
+
 void PM_Move(struct playermove_s* ppmove, qboolean server)
 {
 	assert(pm_shared_initialized);
@@ -3646,7 +3650,10 @@ void PM_Move(struct playermove_s* ppmove, qboolean server)
 
 #if !defined(CLIENT_DLL)
 	if (server)
+	{
 		JumpStats_PM_Move(ppmove);
+		Duel1v1_HookPM(ppmove);
+	}
 #endif
 
 	PM_PlayerMove(server);

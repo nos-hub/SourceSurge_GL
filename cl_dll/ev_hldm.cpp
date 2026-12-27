@@ -47,6 +47,7 @@ extern engine_studio_api_t IEngineStudio;
 static int tracerCount[MAX_PLAYERS];
 
 #include "pm_shared.h"
+#include "hud_duel1v1.h"
 
 void V_PunchAxis(int axis, float punch);
 void VectorAngles(const float* forward, float* angles);
@@ -451,6 +452,9 @@ void EV_HLDM_FireBullets(int idx, float* forward, float* right, float* up, int c
 //======================
 void EV_FireGlock1(event_args_t* args)
 {
+	if ( Duel1v1_MuteEvent( args->entindex ) )
+		return;
+
 	int idx;
 	Vector origin;
 	Vector angles;
@@ -496,6 +500,9 @@ void EV_FireGlock1(event_args_t* args)
 
 void EV_FireGlock2(event_args_t* args)
 {
+	if ( Duel1v1_MuteEvent( args->entindex ) )
+		return;
+
 	int idx;
 	Vector origin;
 	Vector angles;
@@ -548,6 +555,9 @@ void EV_FireGlock2(event_args_t* args)
 //======================
 void EV_FireShotGunDouble(event_args_t* args)
 {
+	if ( Duel1v1_MuteEvent( args->entindex ) )
+		return;
+
 	int idx;
 	Vector origin;
 	Vector angles;
@@ -601,6 +611,9 @@ void EV_FireShotGunDouble(event_args_t* args)
 
 void EV_FireShotGunSingle(event_args_t* args)
 {
+	if ( Duel1v1_MuteEvent( args->entindex ) )
+		return;
+
 	int idx;
 	Vector origin;
 	Vector angles;
@@ -657,6 +670,9 @@ void EV_FireShotGunSingle(event_args_t* args)
 //======================
 void EV_FireMP5(event_args_t* args)
 {
+	if ( Duel1v1_MuteEvent( args->entindex ) )
+		return;
+
 	int idx;
 	Vector origin;
 	Vector angles;
@@ -710,6 +726,9 @@ void EV_FireMP5(event_args_t* args)
 // The grenade is still launched from the server.
 void EV_FireMP52(event_args_t* args)
 {
+	if ( Duel1v1_MuteEvent( args->entindex ) )
+		return;
+
 	int idx;
 	Vector origin;
 
@@ -742,6 +761,9 @@ void EV_FireMP52(event_args_t* args)
 //======================
 void EV_FirePython(event_args_t* args)
 {
+	if ( Duel1v1_MuteEvent( args->entindex ) )
+		return;
+
 	int idx;
 	Vector origin;
 	Vector angles;
@@ -795,6 +817,9 @@ void EV_FirePython(event_args_t* args)
 //======================
 void EV_SpinGauss(event_args_t* args)
 {
+	if ( Duel1v1_MuteEvent( args->entindex ) )
+		return;
+
 	int idx;
 	Vector origin;
 	Vector angles;
@@ -832,6 +857,9 @@ extern float g_flApplyVel;
 
 void EV_FireGauss(event_args_t* args)
 {
+	if ( Duel1v1_MuteEvent( args->entindex ) )
+		return;
+
 	int idx;
 	Vector origin;
 	Vector angles;
@@ -1108,6 +1136,9 @@ int g_iSwing;
 // server side, so players don't get the wrong idea.
 void EV_Crowbar(event_args_t* args)
 {
+	if ( Duel1v1_MuteEvent( args->entindex ) )
+		return;
+
 	int idx;
 	Vector origin;
 
@@ -1159,6 +1190,9 @@ void EV_BoltCallback(struct tempent_s* ent, float frametime, float currenttime)
 
 void EV_FireCrossbow2(event_args_t* args)
 {
+	if ( Duel1v1_MuteEvent( args->entindex ) )
+		return;
+
 	Vector vecSrc, vecEnd;
 	Vector up, right, forward;
 	pmtrace_t tr;
@@ -1249,6 +1283,9 @@ void EV_FireCrossbow2(event_args_t* args)
 //TODO: Fully predict the fliying bolt.
 void EV_FireCrossbow(event_args_t* args)
 {
+	if ( Duel1v1_MuteEvent( args->entindex ) )
+		return;
+
 	int idx;
 	Vector origin;
 
@@ -1278,6 +1315,9 @@ void EV_FireCrossbow(event_args_t* args)
 //======================
 void EV_FireRpg(event_args_t* args)
 {
+	if ( Duel1v1_MuteEvent( args->entindex ) )
+		return;
+
 	int idx;
 	Vector origin;
 
@@ -1310,6 +1350,9 @@ BEAM* pBeam2;
 
 void EV_EgonFire(event_args_t* args)
 {
+	if ( Duel1v1_MuteEvent( args->entindex ) )
+		return;
+
 	int idx, iFireMode;
 	Vector origin;
 
@@ -1400,6 +1443,9 @@ void EV_EgonFire(event_args_t* args)
 
 void EV_EgonStop(event_args_t* args)
 {
+	if ( Duel1v1_MuteEvent( args->entindex ) )
+		return;
+
 	int idx;
 	Vector origin;
 
@@ -1445,6 +1491,9 @@ void EV_EgonStop(event_args_t* args)
 //======================
 void EV_HornetGunFire(event_args_t* args)
 {
+	if ( Duel1v1_MuteEvent( args->entindex ) )
+		return;
+
 	int idx;
 	Vector origin, angles;
 
@@ -1483,6 +1532,9 @@ void EV_HornetGunFire(event_args_t* args)
 //and if it is, then we play the animation. Server still places it.
 void EV_TripmineFire(event_args_t* args)
 {
+	if ( Duel1v1_MuteEvent( args->entindex ) )
+		return;
+
 	int idx;
 	Vector vecSrc, angles, view_ofs, forward;
 	pmtrace_t tr;
@@ -1524,6 +1576,9 @@ void EV_TripmineFire(event_args_t* args)
 //======================
 void EV_SnarkFire(event_args_t* args)
 {
+	if ( Duel1v1_MuteEvent( args->entindex ) )
+		return;
+
 	int idx;
 	Vector vecSrc, angles, forward;
 	pmtrace_t tr;

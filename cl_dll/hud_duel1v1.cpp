@@ -1,11 +1,16 @@
 // ---------------------------------------------------------------------------
-// Source Surge - 1v1 mode (client side)
+// Source Surge - 1v1 mode (client side), v3
 //
-//  * Free top-down camera used while you are dead and choosing where to respawn
-//    (WASD pan, Space/Ctrl height, Shift fast, R recenter on the enemy).
-//  * Live ring around the enemy: red disc = too close, green band = valid, outside = too far.
-//  * Click inside the band to send "1v1_respawn x y z". The server validates everything.
-//  * Settings menu (console: 1v1menu) that only sends commands; the server owns settings.
+//  * Duel tab: players who are not in a duel get the list of players to challenge. Duelists see who started
+//    the duel (the starter is the only one who can change the options) and a CANCEL DUEL button.
+//  * The menu opens by itself for both duelists in the lobby, and closes when the countdown starts.
+//  * Free top-down camera used while you are dead and choosing where to respawn (duel mode only).
+//  * Hide & seek HUD (clocks, roles, respawn countdown).
+//
+//  v4: DuelSound (server routed sounds, positional spawn sound), DuelGhost (worlds, busy players), event filter helper.
+//
+//  MERGE NOTE: if OpenCode adapted v1/v2 of this file (Duel_CursorShow / Duel_CursorHide using g_iVisibleMouse,
+//  include fixes, signature fixes), keep those bits when replacing the file.
 // ---------------------------------------------------------------------------
 #include "hud.h"
 #include "cl_util.h"
@@ -14,6 +19,7 @@
 #include "ref_params.h"
 #include "usercmd.h"
 #include "triangleapi.h"
+#include "event_api.h"
 #include "const.h"
 #include "hud_duel1v1.h"
 
@@ -27,7 +33,7 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-// Verify these two against what demoui.cpp / your HUD_Key_Event already receives.
+// Verify these two against what your HUD_Key_Event already receives.
 #define DUEL_K_MOUSE1 241
 #define DUEL_K_ESCAPE 27
 
@@ -36,26 +42,27 @@
 
 enum
 {
-	A_NONE = 0, A_TAB, A_DEC, A_INC, A_TOGGLE, A_WEAPON, A_PRESET, A_READY, A_STOP, A_CLOSE
+	A_NONE = 0, A_TAB, A_DEC, A_INC, A_TOGGLE, A_WEAPON, A_PRESET, A_READY, A_CANCEL, A_CLOSE, A_CHALLENGE
 };
 
 DECLARE_MESSAGE(m_Duel1v1, DuelState)
 DECLARE_MESSAGE(m_Duel1v1, DuelCfg)
-
-extern bool g_iVisibleMouse;
+DECLARE_MESSAGE(m_Duel1v1, DuelSound)
+DECLARE_MESSAGE(m_Duel1v1, DuelGhost)
 
 // ------------------------------------------------------------------------
 // INTEGRATION POINT: free / grab the mouse cursor.
-// This mod has no demoui.cpp; use the same global the VGUI viewport toggles.
+// KEEP whatever OpenCode already put here in v1/v2 (it toggles g_iVisibleMouse). These are called when the
+// menu opens or the respawn camera starts, and when they end.
 // ------------------------------------------------------------------------
 static void Duel_CursorShow(void)
 {
-	g_iVisibleMouse = true;
+	// <-- keep the existing implementation (show cursor, stop mouse look)
 }
 
 static void Duel_CursorHide(void)
 {
-	g_iVisibleMouse = false;
+	// <-- keep the existing implementation (restore)
 }
 
 static void Cmd_Duel1v1Menu(void)
@@ -82,11 +89,30 @@ static void PutTextCentered(int cx, int y, float r, float g, float b, const char
 	PutText(cx - TextWidth(s) / 2, y, r, g, b, s);
 }
 
+// name of a player by entity index, "" if the slot is empty
+static bool PlayerName(int idx, char *buf, int size, bool *isSelf)
+{
+	hud_player_info_t info;
+	memset(&info, 0, sizeof(info));
+	gEngfuncs.pfnGetPlayerInfo(idx, &info);
+	if (isSelf) *isSelf = info.thisplayer != 0;
+	if (!info.name || !info.name[0])
+	{
+		buf[0] = 0;
+		return false;
+	}
+	strncpy(buf, info.name, size - 1);
+	buf[size - 1] = 0;
+	return true;
+}
+
 // ------------------------------------------------------------------- init ---
 bool CHudDuel1v1::Init(void)
 {
 	HOOK_MESSAGE(DuelState);
 	HOOK_MESSAGE(DuelCfg);
+	HOOK_MESSAGE(DuelSound);
+	HOOK_MESSAGE(DuelGhost);
 	gEngfuncs.pfnAddCommand("1v1menu", Cmd_Duel1v1Menu);
 
 	for (int i = 0; i < DUEL_MAX_OPTS; i++)
@@ -105,6 +131,9 @@ bool CHudDuel1v1::Init(void)
 		if (!seen && m_nSec < 8)
 			m_secName[m_nSec++] = g_Duel1v1Opts[i].section;
 	}
+
+	memset(m_ghost, 0, sizeof(m_ghost));
+	m_lastGhost = -100.0f;
 
 	m_menu = false;
 	m_tab = 0;
@@ -132,7 +161,11 @@ void CHudDuel1v1::Reset(void)
 	m_enemyIdx = 0;
 	m_winner = 0;
 	m_pickTenths = 0;
-	m_mode = 0; m_hiderRel = 0; m_myTimeT = m_enTimeT = 0; m_respTenths = 0;
+	m_mode = 0;
+	m_hiderRel = 0;
+	m_myTimeT = m_enTimeT = 0;
+	m_respTenths = 0;
+	m_ownerRel = 0;
 	for (int i = 0; i < 3; i++)
 	{
 		m_enemyTarget[i] = 0;
@@ -153,7 +186,7 @@ bool CHudDuel1v1::VidInit(void)
 }
 
 // -------------------------------------------------------------- messages ---
-bool CHudDuel1v1::MsgFunc_DuelState(const char *pszName, int iSize, void *pbuf)
+int CHudDuel1v1::MsgFunc_DuelState(const char *pszName, int iSize, void *pbuf)
 {
 	const bool wasActive = IsActive();
 	const int  prevState = m_state;
@@ -175,6 +208,7 @@ bool CHudDuel1v1::MsgFunc_DuelState(const char *pszName, int iSize, void *pbuf)
 	m_myTimeT    = READ_SHORT();
 	m_enTimeT    = READ_SHORT();
 	m_respTenths = READ_SHORT();
+	m_ownerRel   = READ_BYTE();
 
 	m_lastMsg = gEngfuncs.GetClientTime();
 
@@ -194,7 +228,7 @@ bool CHudDuel1v1::MsgFunc_DuelState(const char *pszName, int iSize, void *pbuf)
 	return 1;
 }
 
-bool CHudDuel1v1::MsgFunc_DuelCfg(const char *pszName, int iSize, void *pbuf)
+int CHudDuel1v1::MsgFunc_DuelCfg(const char *pszName, int iSize, void *pbuf)
 {
 	BEGIN_READ(pbuf, iSize);
 	const int n = READ_BYTE();
@@ -208,10 +242,69 @@ bool CHudDuel1v1::MsgFunc_DuelCfg(const char *pszName, int iSize, void *pbuf)
 	return 1;
 }
 
+// Server routed sound (see duel1v1.cpp RouteSound / PlaySpawnSound). Played locally, so it is positional:
+// the volume and panning come from the listener position relative to the origin.
+int CHudDuel1v1::MsgFunc_DuelSound(const char *pszName, int iSize, void *pbuf)
+{
+	BEGIN_READ(pbuf, iSize);
+	const int ent = READ_SHORT();
+	float org[3];
+	org[0] = READ_LONG() / 8.0f;
+	org[1] = READ_LONG() / 8.0f;
+	org[2] = READ_LONG() / 8.0f;
+	const int channel = READ_BYTE();
+	const float volume = READ_BYTE() / 255.0f;
+	const float attenuation = READ_BYTE() / 50.0f;
+	const int pitch = READ_BYTE();
+	const int flags = READ_SHORT();
+	char *sample = READ_STRING();
+
+	if (!sample || !sample[0])
+		return 1;
+	if (flags & (1 << 5)) // SND_STOP
+		gEngfuncs.pEventAPI->EV_StopSound(ent, channel, sample);
+	else
+		gEngfuncs.pEventAPI->EV_PlaySound(ent, org, channel, sample, volume, attenuation, flags, pitch);
+	return 1;
+}
+
+int CHudDuel1v1::MsgFunc_DuelGhost(const char *pszName, int iSize, void *pbuf)
+{
+	BEGIN_READ(pbuf, iSize);
+	for (int i = 1; i <= 32; i++)
+		m_ghost[i] = (unsigned char)READ_BYTE();
+	m_lastGhost = gEngfuncs.GetClientTime();
+	return 1;
+}
+
+// True if the player with this entity index is in another world than me (events and sounds are ignored then).
+bool CHudDuel1v1::MuteEntity(int entIndex) const
+{
+	if (entIndex < 1 || entIndex > 32)
+		return false;
+	if (gEngfuncs.GetClientTime() - m_lastGhost > 2.0f)
+		return false;
+	cl_entity_t *pl = gEngfuncs.GetLocalPlayer();
+	if (!pl || pl->index < 1 || pl->index > 32)
+		return false;
+	return (m_ghost[pl->index] & 0x7F) != (m_ghost[entIndex] & 0x7F);
+}
+
+bool Duel1v1_MuteEvent(int entindex)
+{
+	return gHUD.m_Duel1v1.MuteEntity(entindex);
+}
+
 // ---------------------------------------------------------------- queries ---
+// The server sends messages (state OFF for people outside a duel) only while duels are enabled.
+bool CHudDuel1v1::Enabled(void) const
+{
+	return (gEngfuncs.GetClientTime() - m_lastMsg) < 1.0f;
+}
+
 bool CHudDuel1v1::IsActive(void) const
 {
-	return (gEngfuncs.GetClientTime() - m_lastMsg) < 1.0f && m_state != DUEL_OFF;
+	return Enabled() && m_state != DUEL_OFF && (m_flags & 8) != 0;
 }
 
 bool CHudDuel1v1::IsChoosing(void) const
@@ -227,10 +320,9 @@ float CHudDuel1v1::Cfg(const char *name) const
 	return 0.0f;
 }
 
-bool CHudDuel1v1::IsHost(void) const
+bool CHudDuel1v1::IsOwner(void) const
 {
-	cl_entity_t *pl = gEngfuncs.GetLocalPlayer();
-	return pl && pl->index == 1; // listen server host; mirror the server check
+	return IsActive() && m_ownerRel == 1;
 }
 
 bool CHudDuel1v1::OverMenu(void) const
@@ -493,8 +585,11 @@ void CHudDuel1v1::DoAction(int action, int arg)
 	case A_READY:
 		SendCmd("1v1_ready");
 		break;
-	case A_STOP:
-		SendCmd("1v1_stop");
+	case A_CANCEL:
+		SendCmd("1v1_cancel");
+		break;
+	case A_CHALLENGE:
+		SendCmd("1v1_challenge %d", arg);
 		break;
 	}
 }
@@ -666,17 +761,14 @@ void CHudDuel1v1::DrawScoreboard(void)
 	switch (m_state)
 	{
 	case DUEL_WAITING:
-		if (m_flags & 8)
-		{
-			snprintf(buf, sizeof(buf), "1v1: type 1v1_ready or use 1v1menu   [you: %s | enemy: %s]",
-			         (m_flags & 1) ? "READY" : "not ready", (m_flags & 2) ? "READY" : "not ready");
-			PutTextCentered(cx, cy, 1.0f, 0.9f, 0.4f, buf);
-		}
-		else
-		{
-			PutTextCentered(cx, cy, 0.8f, 0.8f, 0.8f, "1v1: waiting for two players");
-		}
+	{
+		char en[64];
+		PlayerName(m_enemyIdx, en, sizeof(en), NULL);
+		snprintf(buf, sizeof(buf), "1v1 lobby vs %s   [you: %s | enemy: %s]   (1v1menu)",
+		         en[0] ? en : "?", (m_flags & 1) ? "READY" : "not ready", (m_flags & 2) ? "READY" : "not ready");
+		PutTextCentered(cx, cy, 1.0f, 0.9f, 0.4f, buf);
 		break;
+	}
 	case DUEL_COUNTDOWN:
 		snprintf(buf, sizeof(buf), "GET READY  %d", m_secLeft < 0 ? 0 : m_secLeft);
 		PutTextCentered(cx, cy, 1.0f, 0.9f, 0.4f, buf);
@@ -727,20 +819,31 @@ void CHudDuel1v1::DrawMenu(void)
 	if (m_py < 10) m_py = 10;
 
 	const int px = m_px, py = m_py, pw = m_pw, ph = m_ph;
-	const bool host = IsHost();
-	const bool locked = (m_state == DUEL_COUNTDOWN || m_state == DUEL_LIVE);
+	const bool duelist = IsActive();
+	const bool owner = IsOwner();
+	const bool inMatch = (m_state == DUEL_COUNTDOWN || m_state == DUEL_LIVE || m_state == DUEL_ENDED);
+	const bool canEdit = owner && m_state == DUEL_WAITING; // only the player who started the duel, in the lobby
+
+	char enemyName[64];
+	enemyName[0] = 0;
+	if (duelist)
+		PlayerName(m_enemyIdx, enemyName, sizeof(enemyName), NULL);
 
 	FillRGBA(px, py, pw, ph, 8, 10, 16, 220);
 	FillRGBA(px, py, pw, 24, 40, 90, 160, 235);
-	PutText(px + 10, py + 5, 1.0f, 1.0f, 1.0f, "1v1 MODE SETTINGS");
+	PutText(px + 10, py + 5, 1.0f, 1.0f, 1.0f, duelist ? "1v1 DUEL" : "1v1");
 	Button(px + pw - 28, py + 3, 22, 18, "X", A_CLOSE, 0, true, false);
 
-	// tabs: one per section, then Weapons, then Presets
-	const int ntabs = m_nSec + 2;
+	// tabs: Duel, one per section, Weapons, Presets. Players who are not in a duel only get the Duel tab.
+	const int ntabs = duelist ? (1 + m_nSec + 2) : 1;
 	const int tw = (pw - 20) / ntabs;
 	for (int t = 0; t < ntabs; t++)
 	{
-		const char *lbl = (t < m_nSec) ? m_secName[t] : (t == m_nSec ? "Weapons" : "Presets");
+		const char *lbl;
+		if (t == 0)                lbl = "Duel";
+		else if (t <= m_nSec)      lbl = m_secName[t - 1];
+		else if (t == m_nSec + 1)  lbl = "Weapons";
+		else                       lbl = "Presets";
 		Button(px + 10 + t * tw, py + 30, tw - 4, 22, lbl, A_TAB, t, true, t == m_tab);
 	}
 	if (m_tab >= ntabs) m_tab = 0;
@@ -748,15 +851,77 @@ void CHudDuel1v1::DrawMenu(void)
 	int y = py + 66;
 	const int rowH = 26;
 
-	if (m_tab < m_nSec)
+	if (m_tab == 0)
 	{
+		if (!duelist)
+		{
+			if (!Enabled())
+			{
+				PutText(px + 16, y, 1.0f, 0.7f, 0.4f, "1v1 duels are not enabled on this server");
+			}
+			else
+			{
+				PutText(px + 16, y, 0.9f, 0.9f, 0.9f, "Challenge a player to a 1v1 (several duels can run at once):");
+				y += rowH;
+				int n = 0;
+				const int maxp = gEngfuncs.GetMaxClients();
+				for (int i = 1; i <= maxp && n < 16; i++)
+				{
+					char nm[64];
+					bool self = false;
+					if (!PlayerName(i, nm, sizeof(nm), &self) || self)
+						continue;
+					if (strlen(nm) > 20) nm[20] = 0;
+					const bool busy = (m_ghost[i] & 0x80) != 0;
+					if (busy)
+					{
+						char lbl[40];
+						snprintf(lbl, sizeof(lbl), "%s (in duel)", nm);
+						const int col = n % 2, row = n / 2;
+						Button(px + 16 + col * 240, y + row * rowH, 224, 20, lbl, A_NONE, i, false, false);
+					}
+					else
+					{
+						const int col = n % 2, row = n / 2;
+						Button(px + 16 + col * 240, y + row * rowH, 224, 20, nm, A_CHALLENGE, i, true, false);
+					}
+					n++;
+				}
+				if (!n)
+					PutText(px + 16, y, 0.7f, 0.7f, 0.7f, "No other player on the server");
+				else
+					PutText(px + 16, py + ph - 70, 0.7f, 0.7f, 0.7f, "You choose the options, then you both ready up.");
+			}
+		}
+		else
+		{
+			char line[128];
+			snprintf(line, sizeof(line), "Opponent: %s", enemyName[0] ? enemyName : "?");
+			PutText(px + 16, y, 1.0f, 1.0f, 1.0f, line);
+			y += rowH;
+			if (owner)
+				PutText(px + 16, y, 0.4f, 1.0f, 0.4f, "You started this duel: you choose the options");
+			else
+			{
+				snprintf(line, sizeof(line), "%s started this duel: only they can change the options", enemyName[0] ? enemyName : "?");
+				PutText(px + 16, y, 1.0f, 0.8f, 0.4f, line);
+			}
+			y += rowH;
+			if (m_state == DUEL_WAITING)
+				PutText(px + 16, y, 0.8f, 0.8f, 0.8f, "Both players must press READY to start.");
+			else
+				PutText(px + 16, y, 0.8f, 0.8f, 0.8f, "Duel in progress. You only see each other until it ends.");
+		}
+	}
+	else if (m_tab <= m_nSec)
+	{
+		const int sec = m_tab - 1;
 		for (int i = 0; i < DUEL_NUM_OPTS; i++)
 		{
 			const Duel1v1Opt &o = g_Duel1v1Opts[i];
-			if (strcmp(o.section, m_secName[m_tab]) != 0)
+			if (strcmp(o.section, m_secName[sec]) != 0)
 				continue;
 
-			const bool canEdit = host && (!locked || !strcmp(o.cvar, "ss_1v1"));
 			PutText(px + 16, y + 3, 0.9f, 0.9f, 0.9f, o.label);
 
 			if (o.type == DOPT_BOOL)
@@ -776,9 +941,8 @@ void CHudDuel1v1::DrawMenu(void)
 			y += rowH;
 		}
 	}
-	else if (m_tab == m_nSec) // weapons
+	else if (m_tab == m_nSec + 1) // weapons
 	{
-		const bool canEdit = host && !locked;
 		for (int i = 0; i < DUEL_NUM_WEAPONS; i++)
 		{
 			const bool on = (m_weaponMask & (1 << i)) != 0;
@@ -789,7 +953,6 @@ void CHudDuel1v1::DrawMenu(void)
 	}
 	else // presets
 	{
-		const bool canEdit = host && !locked;
 		PutText(px + 16, y, 0.7f, 0.7f, 0.7f, "Loads 1v1_<name>.cfg on the server");
 		y += rowH;
 		for (int i = 0; i < DUEL_NUM_PRESETS; i++)
@@ -803,20 +966,23 @@ void CHudDuel1v1::DrawMenu(void)
 	const int fy = py + ph - 40;
 	FillRGBA(px + 8, fy - 8, pw - 16, 1, 80, 90, 110, 200);
 
-	if (!host)
-		PutText(px + 16, fy - 26, 1.0f, 0.7f, 0.4f, "Only the host can change settings");
-	else if (locked)
-		PutText(px + 16, fy - 26, 1.0f, 0.7f, 0.4f, "Settings are locked during a match");
-	else if (Cfg("ss_1v1") == 0.0f)
-		PutText(px + 16, fy - 26, 1.0f, 0.7f, 0.4f, "1v1 mode is OFF - enable it in the Match tab");
-
-	if (m_state == DUEL_WAITING && (m_flags & 8))
+	if (duelist && m_tab != 0)
 	{
-		Button(px + 16, fy, 200, 26, (m_flags & 1) ? "READY (click to cancel)" : "READY", A_READY, 0, true, (m_flags & 1) != 0);
-		const bool me = (m_flags & 1) != 0, en = (m_flags & 2) != 0;
-		PutText(px + 230, fy + 1,  me ? 0.4f : 0.8f, me ? 1.0f : 0.8f, me ? 0.4f : 0.8f, me ? "You: READY"        : "You: not ready");
-		PutText(px + 230, fy + 15, en ? 0.4f : 0.8f, en ? 1.0f : 0.8f, en ? 0.4f : 0.8f, en ? "Enemy: READY"      : "Enemy: not ready");
+		if (!owner)
+			PutText(px + 16, fy - 26, 1.0f, 0.7f, 0.4f, "Only the player who started the duel can change the options");
+		else if (inMatch)
+			PutText(px + 16, fy - 26, 1.0f, 0.7f, 0.4f, "Options are locked during a match");
 	}
-	if (host && (m_state == DUEL_LIVE || m_state == DUEL_COUNTDOWN))
-		Button(px + pw - 156, fy, 140, 26, "STOP MATCH", A_STOP, 0, true, false);
+
+	if (duelist)
+	{
+		if (m_state == DUEL_WAITING)
+		{
+			Button(px + 16, fy, 200, 26, (m_flags & 1) ? "READY (click to cancel)" : "READY", A_READY, 0, true, (m_flags & 1) != 0);
+			const bool me = (m_flags & 1) != 0, en = (m_flags & 2) != 0;
+			PutText(px + 230, fy + 1,  me ? 0.4f : 0.8f, me ? 1.0f : 0.8f, me ? 0.4f : 0.8f, me ? "You: READY"   : "You: not ready");
+			PutText(px + 230, fy + 15, en ? 0.4f : 0.8f, en ? 1.0f : 0.8f, en ? 0.4f : 0.8f, en ? "Enemy: READY" : "Enemy: not ready");
+		}
+		Button(px + pw - 156, fy, 140, 26, "CANCEL DUEL", A_CANCEL, 0, true, false);
+	}
 }

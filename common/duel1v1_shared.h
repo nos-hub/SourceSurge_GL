@@ -6,17 +6,20 @@
 // Put this file where BOTH projects can #include it (e.g. common/), or copy it
 // into both folders. It must stay identical on both sides.
 //
-// v2: adds the hide & seek mode (ss_1v1_mode 1) and the spawn sound volume.
-// If you added your own mechanic rows to g_Duel1v1Opts[] in v1, copy them into this table.
+// v3: the "Enable 1v1 mode" row is gone. ss_1v1 is now a plain server switch ("allow duels",
+//     default 1, set it to 0 in server.cfg to disable duels). A duel is started by a player
+//     with "1v1_challenge <player>" (menu: Duel tab), and that player edits the options.
+// v4: every duel has its own copy of these settings (the cvars are only the defaults for new duels).
+// If you added your own mechanic rows to g_Duel1v1Opts[], copy them into this table.
 // ---------------------------------------------------------------------------
 
 enum
 {
-	DUEL_OFF = 0,   // mode disabled (ss_1v1 0)
-	DUEL_WAITING,   // waiting for both duelists to ready up
-	DUEL_COUNTDOWN, // players spawned and frozen
+	DUEL_OFF = 0,   // no duel running
+	DUEL_WAITING,   // lobby: the two duelists are set, waiting for both to ready up (NOT ghosted yet)
+	DUEL_COUNTDOWN, // ghost mode on, players spawned and frozen
 	DUEL_LIVE,      // match running
-	DUEL_ENDED      // results screen
+	DUEL_ENDED      // results screen, then both players are killed and everybody returns to the lobby
 };
 
 enum
@@ -39,7 +42,7 @@ typedef struct
 } Duel1v1Opt;
 
 // Every row here is: registered as a server cvar (if it does not already exist),
-// editable from the menu through "1v1_set", and synced to clients in "DuelCfg".
+// editable by the duel starter through "1v1_set", and synced to clients in "DuelCfg".
 // ADD YOUR EXISTING MECHANIC CVARS HERE (slam, grapple, kill-heal, fall damage...)
 // as extra rows, e.g.:
 //   { "ss_slam_enabled", "Slam", "Movement", DOPT_BOOL, 0, 1, 1, "1" },
@@ -47,7 +50,6 @@ typedef struct
 static const Duel1v1Opt g_Duel1v1Opts[] =
 {
 	// cvar                     label                            section    type        min   max    step  default
-	{ "ss_1v1",                 "Enable 1v1 mode",               "Match",   DOPT_BOOL,  0,    1,     1,    "0"    },
 	{ "ss_1v1_mode",            "Mode (0 duel, 1 hide & seek)",  "Match",   DOPT_INT,   0,    1,     1,    "0"    },
 	{ "ss_1v1_killlimit",       "Kill limit (duel)",             "Match",   DOPT_INT,   1,    100,   1,    "10"   },
 	{ "ss_1v1_timelimit",       "Time limit (min, 0=off)",       "Match",   DOPT_INT,   0,    60,    1,    "0"    },
@@ -69,7 +71,7 @@ static const Duel1v1Opt g_Duel1v1Opts[] =
 };
 #define DUEL_NUM_OPTS ((int)(sizeof(g_Duel1v1Opts) / sizeof(g_Duel1v1Opts[0])))
 
-// Weapon whitelist rows (menu "Weapons" tab). Fix the classnames to match your mod.
+// Weapon whitelist rows (menu "Weapons" tab). Fix the classnames to match your mod (case sensitive).
 typedef struct
 {
 	const char *classname;
@@ -91,7 +93,7 @@ static const Duel1v1Weapon g_Duel1v1Weapons[] =
 #define DUEL_NUM_WEAPONS ((int)(sizeof(g_Duel1v1Weapons) / sizeof(g_Duel1v1Weapons[0])))
 #define DUEL_DEFAULT_WEAPONS "weapon_crowbar,weapon_sniper,weapon_grapple"
 
-// Default sound played at every player spawn (relative to the sound/ folder).
+// Default sound played at every duel spawn (relative to the sound/ folder).
 // Change it with the server cvar ss_1v1_spawnsound (applies after a map change, it must be precached).
 #define DUEL_DEFAULT_SPAWNSOUND "debris/beamstart1.wav"
 
