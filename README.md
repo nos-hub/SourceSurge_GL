@@ -4,8 +4,9 @@
 
 Fast movement, style scoring, wave survival, and custom weapons — still in active development. Builds may be unstable.
 
-> **Not affiliated with Valve.**  
+> **Not affiliated with Valve.**
 
+for more info and all the actual game documentation refer to the docs section on the official website : https://sourcesurge.lil-works.com/
 ---
 
 ## Features (current)
@@ -83,6 +84,7 @@ Active development. Expect crashes, incomplete systems, and frequent changes.
 
 ## Links
 
+- Website: https://sourcesurge.lil-works.com/
 - Discord: https://discord.gg/PUsJJPeJQH  
 - Xash3D FWGS: https://github.com/FWGS/xash3d-fwgs  
 - Half-Life Updated: https://github.com/twhl-community/halflife-updated  
