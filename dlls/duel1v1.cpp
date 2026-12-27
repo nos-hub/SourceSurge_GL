@@ -894,7 +894,7 @@ void Duel1v1_CancelAllForWave(void)
 		{
 			CBasePlayer *p = PlayerByIdx(ids[k]);
 			if (!p) continue;
-			ClientPrint(p->pev, HUD_PRINTTALK, "[1v1] Duel cancelled: a wave is starting\n");
+			ClientPrint(p->pev, HUD_PRINTTALK, "[1v1] Duel cancelled: wavemode is active\n");
 			if (!p->IsAlive())
 				respawn(p->pev, FALSE); // forced back into the game; the wave code takes over from here
 		}
@@ -1574,7 +1574,7 @@ bool Duel1v1_ClientCommand(CBasePlayer *p, const char *cmd)
 	{
 		if (Wave_DuelPhase() == 2)
 		{
-			ClientPrint(p->pev, HUD_PRINTTALK, "[1v1] Duels are disabled while a wave is being played\n");
+			ClientPrint(p->pev, HUD_PRINTTALK, "[1v1] Duels are disabled while wavemode is active\n");
 			return true;
 		}
 		if (argc < 2) return true;

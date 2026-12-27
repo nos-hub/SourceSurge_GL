@@ -208,10 +208,17 @@ static bool Wave_StrEqNoCase(const char* a, const char* b)
 	return *a == 0 && *b == 0;
 }
 
+// true once a slot's player has left: the engine keeps the edict (and FL_CLIENT) after a
+// disconnect, so the flags alone cannot tell
+static bool g_WaveGone[WAVE_MAX_PLAYERS + 1];
+
 // a connected human (alive, dead or spectating)
 static bool Wave_IsConnected(CBaseEntity* pEnt)
 {
 	if (!pEnt || !pEnt->IsPlayer())
+		return false;
+	const int idx = ENTINDEX(pEnt->edict());
+	if (idx >= 1 && idx <= WAVE_MAX_PLAYERS && g_WaveGone[idx])
 		return false;
 	return (pEnt->pev->flags & FL_CLIENT) != 0;
 }
@@ -290,7 +297,6 @@ static void Wave_SamplePoints()
 			continue;
 		}
 
-		g_Wave.seen[i] = true;
 		Wave_CopyName(g_Wave.name[i], sizeof(g_Wave.name[i]), STRING(pPlayer->pev->netname));
 
 		if (pPlayer->m_iPoints > g_Wave.peakBy[i])
@@ -298,6 +304,9 @@ static void Wave_SamplePoints()
 
 		// a death = alive last frame, dead (not spectating) now
 		const bool alive = Wave_PlayerAlive(pEnt);
+		// "played" = was alive during at least one wave
+		if (alive && g_Wave.state == WAVE_NET_ACTIVE)
+			g_Wave.seen[i] = true;
 		if (g_Wave.wasAlive[i] && !alive && pEnt->pev->deadflag != DEAD_NO &&
 			(pEnt->pev->flags & FL_SPECTATOR) == 0)
 		{
@@ -1109,6 +1118,14 @@ static void Wave_GameOver()
 	const int diff = g_Wave.difficulty;
 	const int secs = (int)(gpGlobals->time - g_Wave.startTime);
 
+	// only players still connected count: those who left are not in seen[]
+	g_Wave.peakPoints = 0;
+	for (int i = 1; i <= WAVE_MAX_PLAYERS; i++)
+	{
+		if (g_Wave.seen[i] && g_Wave.peakBy[i] > g_Wave.peakPoints)
+			g_Wave.peakPoints = g_Wave.peakBy[i];
+	}
+
 	// a run played with cheats never touches the high score
 	bool newHigh = false;
 	if (!g_Wave.cheated && g_Wave.peakPoints > g_WaveHighScore[diff])
@@ -1285,19 +1302,52 @@ static void Wave_GameOver()
 	Wave_Send(true);
 }
 
-// v5: 0 = no wave activity, 1 = wave ready-up sequence, 2 = a wave run is in progress.
+// forget everything tied to a player slot, so the next player in it starts clean
+static void Wave_ClearSlot(int i)
+{
+	g_Wave.readyFlag[i] = false;
+	g_Wave.voteFor[i] = -1;
+	g_Wave.peakBy[i] = 0;
+	g_Wave.killsBy[i] = 0;
+	g_Wave.deathsBy[i] = 0;
+	g_Wave.wasAlive[i] = false;
+	g_Wave.seen[i] = false;
+	g_Wave.name[i][0] = 0;
+
+	if (g_Wave.firstDeath == i)
+		g_Wave.firstDeath = -1; // hidden, not handed to the next death
+	if (g_Wave.lastDeath == i)
+		g_Wave.lastDeath = 0;
+	if (g_Wave.bestKillBy == i)
+	{
+		g_Wave.bestKillBy = 0;
+		g_Wave.bestKillPts = 0;
+	}
+
+	g_Wave.sentState = -1; // resend the counts to everybody on the next frame
+}
+
+void Wave_PlayerJoined(int idx)
+{
+	if (idx < 1 || idx > WAVE_MAX_PLAYERS)
+		return;
+	g_WaveGone[idx] = false;
+	Wave_ClearSlot(idx);
+}
+
+void Wave_PlayerLeft(int idx)
+{
+	if (idx < 1 || idx > WAVE_MAX_PLAYERS)
+		return;
+	g_WaveGone[idx] = true;
+	Wave_ClearSlot(idx);
+}
+
+// 0 = wavemode off, 2 = wavemode active in any form (lobby / ready-up, countdown,
+// waves, end stats, retry menu). Duels are refused and cancelled while it returns 2.
 int Wave_DuelPhase(void)
 {
-	switch (g_Wave.state)
-	{
-	case WAVE_NET_PREP:
-	case WAVE_NET_ACTIVE:
-		return 2; // run in progress (countdown to first wave, waves, between waves, boss)
-	case WAVE_NET_LOBBY:
-		return 1; // ready-up + vote, nothing spawned yet
-	default:
-		return 0; // OFF / RETRY / STATS: nothing running
-	}
+	return g_Wave.state != WAVE_NET_OFF ? 2 : 0;
 }
 
 // begins wave 1 (after a short countdown) with the given difficulty

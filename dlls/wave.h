@@ -43,6 +43,10 @@ float Wave_DamageScale(struct entvars_s* pevAttacker);
 // drop grenades / rockets, with a chance that scales with the points of that kill
 void Wave_OnPlayerKill(CBaseEntity* pVictim, int pointsGained, CBasePlayer* pKiller);
 
+// call from ClientPutInServer() / ClientDisconnect() with the player's entity index
+void Wave_PlayerJoined(int idx);
+void Wave_PlayerLeft(int idx);
+
 // client -> server, call from ClientCommand()
 void Wave_ClientReady(CBasePlayer* pPlayer);				// "ss_wave_ready"
 void Wave_ClientVote(CBasePlayer* pPlayer, int difficulty); // "ss_wave_vote <0-3>"

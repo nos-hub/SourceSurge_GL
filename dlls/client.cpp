@@ -115,6 +115,7 @@ GLOBALS ASSUMED SET:  g_fGameOver
 void ClientDisconnect(edict_t* pEntity)
 {
 	Photo_PlayerDisconnect(ENTINDEX(pEntity));
+	Wave_PlayerLeft(ENTINDEX(pEntity));
 
 	if (g_fGameOver)
 		return;
@@ -217,6 +218,7 @@ void ClientPutInServer(edict_t* pEntity)
 	entvars_t* pev = &pEntity->v;
 
 	pPlayer = GetClassPtr((CBasePlayer*)pev);
+	Wave_PlayerJoined(ENTINDEX(pEntity));
 	pPlayer->SetCustomDecalFrames(-1); // Assume none;
 
 	// Allocate a CBasePlayer for pev, and call spawn
